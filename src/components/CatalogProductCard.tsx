@@ -1,25 +1,27 @@
 import type { ApiProduct } from "../types/product";
 import ProductImage from "./ProductImage";
 import { formatPrice } from "../utils/formatPrice";
+import { memo } from "react";
+import { Link } from "react-router-dom";
 
 type CatalogProductCardProps = {
   product: ApiProduct;
-  onAddToCart: () => void;
+  onAddToCart: (product: ApiProduct) => void;
 };
 
-export default function CatalogProductCard({
-  product,
-  onAddToCart,
-}: CatalogProductCardProps) {
+function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
-      <div className="aspect-square w-full overflow-hidden bg-slate-100">
+      <Link
+        to={`/product/${product.id}`}
+        className="block aspect-square w-full overflow-hidden bg-slate-100"
+      >
         <ProductImage
           key={product.thumbnail}
           src={product.thumbnail}
           alt={product.title}
         />
-      </div>
+      </Link>
 
       <div className="flex flex-1 flex-col justify-between p-4">
         <div>
@@ -27,8 +29,8 @@ export default function CatalogProductCard({
             {product.category}
           </span>
 
-          <h2 className="mt-2 text-base font-bold text-slate-900 line-clamp-1">
-            {product.title}
+          <h2 className="mt-2 text-base font-bold text-slate-900 line-clamp-1 hover:text-indigo-600 transition">
+            <Link to={`/product/${product.id}`}>{product.title}</Link>
           </h2>
         </div>
 
@@ -44,7 +46,7 @@ export default function CatalogProductCard({
 
         <button
           type="button"
-          onClick={onAddToCart}
+          onClick={() => onAddToCart(product)}
           aria-label={`Add ${product.title} to cart`}
           className="mt-3 w-full rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
@@ -54,3 +56,5 @@ export default function CatalogProductCard({
     </article>
   );
 }
+
+export default memo(CatalogProductCard);

@@ -6,7 +6,8 @@ type ProductImageProps = {
 };
 
 export default function ProductImage({ src, alt }: ProductImageProps) {
-  const [hasError, setHasError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const hasError = failedSrc === src;
 
   if (hasError) {
     return (
@@ -25,7 +26,7 @@ export default function ProductImage({ src, alt }: ProductImageProps) {
       src={src}
       alt={alt}
       loading="lazy"
-      onError={() => setHasError(true)}
+      onError={() => setFailedSrc(src)}
       className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
     />
   );

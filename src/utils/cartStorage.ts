@@ -1,13 +1,14 @@
 import type { CartItem, CartState } from "../reducers/cartReducer";
+import { isHttpUrl, isRecord } from "./validation";
 
-const CART_STORAGE_KEY = "react-ts-learning-cart";
+export const CART_STORAGE_KEY = "react-ts-learning-cart";
 
-function isCartItem(value: unknown): value is CartItem {
-  if (typeof value !== "object" || value === null) {
+export function isCartItem(value: unknown): value is CartItem {
+  if (!isRecord(value)) {
     return false;
   }
 
-  const item = value as Record<string, unknown>;
+  const item = value;
 
   return (
     typeof item.id === "string" &&
@@ -19,7 +20,8 @@ function isCartItem(value: unknown): value is CartItem {
     item.price >= 0 &&
     typeof item.quantity === "number" &&
     Number.isSafeInteger(item.quantity) &&
-    item.quantity >= 1
+    item.quantity >= 1 &&
+    (item.thumbnail === undefined || isHttpUrl(item.thumbnail))
   );
 }
 

@@ -37,3 +37,7 @@ dist-ssr
 
 # Local course notes
 /course-syllabus.txt
+
+# Local Antigravity skills
+/.agents/
+/skills-lock.json

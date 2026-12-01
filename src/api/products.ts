@@ -1,25 +1,8 @@
-import type { ApiProduct, ProductsResponse } from "../types/product";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import type { ApiProduct, ProductDetail, ProductsResponse } from "../types/product";
+import { isHttpUrl, isRecord } from "../utils/validation";
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-function isHttpUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.trim() === "") {
-    return false;
-  }
-
-  try {
-    const url = new URL(value);
-
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
 }
 
 function isApiProduct(value: unknown): value is ApiProduct {
@@ -91,4 +74,51 @@ export async function getProducts(signal: AbortSignal): Promise<ApiProduct[]> {
   }
 
   return data.products;
+}
+
+function isProductDetail(value: unknown): value is ProductDetail {
+  if (!isApiProduct(value)) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+  const hasValidDescription =
+    record.description === undefined || typeof record.description === "string";
+  const hasValidRating =
+    record.rating === undefined ||
+    (typeof record.rating === "number" && Number.isFinite(record.rating));
+  const hasValidStock =
+    record.stock === undefined ||
+    (typeof record.stock === "number" &&
+      Number.isInteger(record.stock) &&
+      record.stock >= 0);
+
+  return hasValidDescription && hasValidRating && hasValidStock;
+}
+
+/** Fetches and validates a single product detail record by id. */
+export async function getProductById(
+  id: string,
+  signal: AbortSignal,
+): Promise<ProductDetail> {
+  const encodedId = encodeURIComponent(id.trim());
+  if (!encodedId) {
+    throw new Error("Product not found");
+  }
+
+  const response = await fetch(`https://dummyjson.com/products/${encodedId}`, {
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error("Product not found");
+  }
+
+  const data: unknown = await response.json();
+
+  if (!isProductDetail(data)) {
+    throw new Error("The server returned an invalid product response.");
+  }
+
+  return data;
 }

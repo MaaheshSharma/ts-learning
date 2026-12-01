@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getProducts } from "./products";
+import { getProductById, getProducts } from "./products";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -407,5 +407,93 @@ describe("getProducts", () => {
     );
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getProductById", () => {
+  it("returns validated product detail including optional metadata", async () => {
+    const product = {
+      id: 7,
+      title: "Mechanical Keyboard",
+      price: 120,
+      category: "accessories",
+      thumbnail: "https://example.com/keyboard.jpg",
+      description: "Tactile switches",
+      rating: 4.8,
+      stock: 15,
+    };
+    const signal = new AbortController().signal;
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue(product),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const result = await getProductById(" 7 ", signal);
+
+    expect(result).toEqual(product);
+    expect(mockFetch).toHaveBeenCalledWith("https://dummyjson.com/products/7", {
+      signal,
+    });
+  });
+
+  it("rejects blank product id without fetching", async () => {
+    const signal = new AbortController().signal;
+    const mockFetch = vi.fn();
+    vi.stubGlobal("fetch", mockFetch);
+
+    await expect(getProductById("   ", signal)).rejects.toThrow(
+      "Product not found",
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("throws when server responds with non-ok status", async () => {
+    const signal = new AbortController().signal;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 404 }),
+    );
+
+    await expect(getProductById("999", signal)).rejects.toThrow(
+      "Product not found",
+    );
+  });
+
+  it("rejects non-product payloads and invalid optional fields", async () => {
+    const signal = new AbortController().signal;
+
+    // Fails base product validation
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue({ id: "bad" }),
+      }),
+    );
+    await expect(getProductById("1", signal)).rejects.toThrow(
+      "The server returned an invalid product response.",
+    );
+
+    // Fails optional detail field validation (non-string description, negative stock)
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: 1,
+          title: "Mouse",
+          price: 20,
+          category: "tech",
+          thumbnail: "https://example.com/mouse.jpg",
+          description: 123,
+          rating: Number.POSITIVE_INFINITY,
+          stock: -1,
+        }),
+      }),
+    );
+    await expect(getProductById("1", signal)).rejects.toThrow(
+      "The server returned an invalid product response.",
+    );
   });
 });
