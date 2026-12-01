@@ -1,5 +1,6 @@
 import type { ApiProduct } from "../types/product";
 import ProductImage from "./ProductImage";
+import { formatPrice } from "../utils/formatPrice";
 
 type CatalogProductCardProps = {
   product: ApiProduct;
@@ -33,7 +34,7 @@ export default function CatalogProductCard({
 
         <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
           <span className="text-xl font-extrabold text-slate-900">
-            ${product.price}
+            {formatPrice(product.price)}
           </span>
 
           <span className="text-xs font-medium text-slate-400">

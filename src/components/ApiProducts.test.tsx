@@ -8,10 +8,12 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { getProducts } from "../api/products";
 import type { ApiProduct } from "../types/product";
 import ApiProducts from "./ApiProducts";
+import { formatPrice } from "../utils/formatPrice";
 
 vi.mock("../api/products", () => ({
   getProducts: vi.fn(),
@@ -454,7 +456,11 @@ describe("ApiProducts", () => {
     expect(screen.getByText("2 items")).toBeTruthy();
 
     // Verify subtotal: $25 × 2 = $50.
-    expect(screen.getByText("$50.00")).toBeTruthy();
+    // $50 sirf subtotal mein aata hai (product card ka price $25 hai),
+    // isliye within cart section check karte hain for clarity.
+    const cartSection = screen.getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(cartSection).getByText(formatPrice(50))).toBeTruthy();
   });
 
   it("updates subtotal when quantity changes and removes the item correctly", async () => {
@@ -486,8 +492,10 @@ describe("ApiProducts", () => {
     await user.click(addButton);
 
     // Quantity 2: subtotal should be $50.
+    const cartSection = screen.getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
     expect(screen.getByText("2 items")).toBeTruthy();
-    expect(screen.getByText("$50.00")).toBeTruthy();
+    expect(within(cartSection).getByText(formatPrice(50))).toBeTruthy();
 
     const decreaseButton = screen.getByRole("button", {
       name: "Decrease Wireless Mouse quantity",
@@ -501,7 +509,9 @@ describe("ApiProducts", () => {
     await user.click(decreaseButton);
 
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    // Subtotal $25 aur product card $25 alag-alag sections mein hain;
+    // cart section ke andar subtotal check karo.
+    expect(within(cartSection).getByText(formatPrice(25))).toBeTruthy();
 
     // Quantity 1 is the minimum: decrease must be disabled.
     expect((decreaseButton as HTMLButtonElement).disabled).toBe(true);
@@ -510,7 +520,7 @@ describe("ApiProducts", () => {
     await user.click(increaseButton);
 
     expect(screen.getByText("2 items")).toBeTruthy();
-    expect(screen.getByText("$50.00")).toBeTruthy();
+    expect(within(cartSection).getByText(formatPrice(50))).toBeTruthy();
 
     expect((decreaseButton as HTMLButtonElement).disabled).toBe(false);
 
@@ -523,7 +533,7 @@ describe("ApiProducts", () => {
 
     expect(screen.getByText("0 items")).toBeTruthy();
     expect(screen.getByText("Your cart is empty")).toBeTruthy();
-    expect(screen.queryByText("$50.00")).toBeNull();
+    expect(within(cartSection).queryByText(formatPrice(50))).toBeNull();
   });
 
   it("restores the cart from localStorage after remounting", async () => {
@@ -552,7 +562,14 @@ describe("ApiProducts", () => {
       screen.getByRole("button", { name: "Add Wireless Mouse to cart" }),
     );
 
-    expect(await screen.findByText("$25.00")).toBeTruthy();
+    // Cart section ke andar subtotal check karo (product card ka price bhi
+    // $25.00 hota hai, toh within se scope karo).
+    const cartSectionAfterAdd = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(
+      await within(cartSectionAfterAdd).findByText(formatPrice(25)),
+    ).toBeTruthy();
     expect(screen.getByText("1 item")).toBeTruthy();
 
     // Simulate a fresh component mount while preserving localStorage.
@@ -566,7 +583,10 @@ describe("ApiProducts", () => {
 
     // The saved cart should be restored.
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    const cartSectionAfterRemount = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(cartSectionAfterRemount).getByText(formatPrice(25))).toBeTruthy();
   });
 
   it("falls back to an empty cart when saved JSON is malformed", async () => {
@@ -624,7 +644,11 @@ describe("ApiProducts", () => {
 
     // Cart should still update in memory.
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    // Cart section scope mein check karo (product card bhi $25 dikhata hai).
+    const cartSection = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(cartSection).getByText(formatPrice(25))).toBeTruthy();
   });
 
   it("displays an empty-catalogue message when the API returns an empty product array", async () => {
