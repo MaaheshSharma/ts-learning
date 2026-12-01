@@ -1,17 +1,23 @@
 // @vitest-environment jsdom
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as rtlRender,
   screen,
+  within,
 } from "@testing-library/react";
 import { getProducts } from "../api/products";
 import type { ApiProduct } from "../types/product";
 import ApiProducts from "./ApiProducts";
+import { CartProvider } from "../context/CartContext";
+
+function render(ui: React.ReactElement) {
+  return rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 vi.mock("../api/products", () => ({
   getProducts: vi.fn(),
@@ -39,7 +45,11 @@ describe("ApiProducts", () => {
   it("shows loading UI while products are being fetched", () => {
     vi.mocked(getProducts).mockReturnValue(new Promise<ApiProduct[]>(() => {}));
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(screen.getByRole("status")).toBeTruthy();
 
@@ -69,7 +79,11 @@ describe("ApiProducts", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(products);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(await screen.findByText("Error loading products")).toBeTruthy();
 
@@ -117,7 +131,11 @@ describe("ApiProducts", () => {
       .mockResolvedValueOnce(initialProducts)
       .mockRejectedValueOnce(new TypeError("Refresh failed"));
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     // Initial products successfully load.
     expect(
@@ -169,7 +187,11 @@ describe("ApiProducts", () => {
       .mockRejectedValueOnce(new TypeError("Refresh failed"))
       .mockResolvedValueOnce(refreshedProducts);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Wireless Mouse" }),
@@ -229,7 +251,11 @@ describe("ApiProducts", () => {
       .mockReturnValueOnce(staleRequest.promise)
       .mockReturnValueOnce(latestRequest.promise);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Initial Product" }),
@@ -240,6 +266,8 @@ describe("ApiProducts", () => {
     });
 
     await user.click(refreshButton);
+    const refreshStatus = screen.getByText("Refreshing products...");
+    expect(refreshStatus.closest("header")).toBeNull();
     await user.click(refreshButton);
 
     expect(getProducts).toHaveBeenCalledTimes(3);
@@ -265,7 +293,11 @@ describe("ApiProducts", () => {
   it("shows a fallback message when the API rejects with a non-Error value", async () => {
     vi.mocked(getProducts).mockRejectedValue("unexpected rejection");
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     const alert = await screen.findByRole("alert");
 
@@ -292,7 +324,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue(products);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     await screen.findByRole("heading", {
       name: "Wireless Mouse",
@@ -311,7 +347,7 @@ describe("ApiProducts", () => {
     ).toBeTruthy();
   });
 
-  it("shuffles displayed products once after refresh completes without mutating the original array", async () => {
+  it("shuffles displayed products on refresh without mutating the original array", async () => {
     const user = userEvent.setup();
 
     const products: ApiProduct[] = [
@@ -339,18 +375,13 @@ describe("ApiProducts", () => {
     ];
 
     const originalOrder = products.map((product) => product.title);
-    const refreshedProducts = products.map((product) => ({ ...product }));
-    const refreshRequest = createDeferred<ApiProduct[]>();
 
-    vi.mocked(getProducts)
-      .mockResolvedValueOnce(products)
-      .mockResolvedValueOnce(products)
-      .mockReturnValueOnce(refreshRequest.promise);
+    vi.mocked(getProducts).mockResolvedValue(products);
 
     render(
-      <StrictMode>
+      <CartProvider>
         <ApiProducts />
-      </StrictMode>,
+      </CartProvider>,
     );
 
     await screen.findByRole("heading", { name: "Monitor" });
@@ -359,17 +390,6 @@ describe("ApiProducts", () => {
     vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0);
 
     await user.click(screen.getByRole("button", { name: "Refresh products" }));
-
-    expect(
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .map((heading) => heading.textContent)
-        .filter((name) => name !== "Cart Preview"),
-    ).toEqual(originalOrder);
-
-    await act(async () => {
-      refreshRequest.resolve(refreshedProducts);
-    });
 
     const displayedProductNames = screen
       .getAllByRole("heading", { level: 2 })
@@ -384,6 +404,48 @@ describe("ApiProducts", () => {
 
     // Shuffle original API array ko mutate nahi karna chahiye.
     expect(products.map((product) => product.title)).toEqual(originalOrder);
+
+    // Refresh returning updated fields for the same IDs updates product content while preserving shuffled order.
+    const updatedProducts = products.map((product) =>
+      product.id === 2
+        ? { ...product, title: "Mechanical Keyboard Pro" }
+        : product,
+    );
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    vi.mocked(getProducts).mockResolvedValueOnce(updatedProducts);
+    await user.click(screen.getByRole("button", { name: "Refresh products" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Mechanical Keyboard Pro" }),
+    ).toBeTruthy();
+
+    const updatedOrder = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent)
+      .filter((name) => name !== "Cart Preview");
+    expect(updatedOrder).toEqual([
+      "Mechanical Keyboard Pro",
+      "Monitor",
+      "Wireless Mouse",
+    ]);
+
+    // Refresh returning a different product count resets shuffle to show the full new list.
+    const expandedProducts: ApiProduct[] = [
+      ...updatedProducts,
+      {
+        id: 4,
+        title: "USB-C Dock",
+        price: 60,
+        category: "accessories",
+        thumbnail: "https://example.com/dock.jpg",
+      },
+    ];
+    vi.mocked(getProducts).mockResolvedValueOnce(expandedProducts);
+    await user.click(screen.getByRole("button", { name: "Refresh products" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "USB-C Dock" }),
+    ).toBeTruthy();
   });
 
   it("announces cart item count changes through a polite live region", async () => {
@@ -401,7 +463,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue(products);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     const initialCount = await screen.findByText("0 items");
 
@@ -435,7 +501,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue(products);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     // Wait until the product is displayed.
     await screen.findByRole("heading", {
@@ -472,7 +542,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue(products);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     await screen.findByRole("heading", {
       name: "Wireless Mouse",
@@ -501,7 +575,10 @@ describe("ApiProducts", () => {
     await user.click(decreaseButton);
 
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    const cartSection = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(cartSection).getByText("$25.00")).toBeTruthy();
 
     // Quantity 1 is the minimum: decrease must be disabled.
     expect((decreaseButton as HTMLButtonElement).disabled).toBe(true);
@@ -526,6 +603,49 @@ describe("ApiProducts", () => {
     expect(screen.queryByText("$50.00")).toBeNull();
   });
 
+  it("clears all items from the cart when Clear Cart is clicked", async () => {
+    const user = userEvent.setup();
+
+    const products: ApiProduct[] = [
+      {
+        id: 1,
+        title: "Wireless Mouse",
+        price: 25,
+        category: "accessories",
+        thumbnail: "https://example.com/mouse.jpg",
+      },
+    ];
+
+    vi.mocked(getProducts).mockResolvedValue(products);
+
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
+
+    await screen.findByRole("heading", {
+      name: "Wireless Mouse",
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Add Wireless Mouse to cart",
+      }),
+    );
+
+    expect(screen.getByText("1 item")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Clear Cart" }));
+
+    expect(screen.getByText("0 items")).toBeTruthy();
+    expect(screen.getByText("Your cart is empty")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Clear Cart" })).toBeNull();
+    expect(localStorage.getItem("react-ts-learning-cart")).toBe(
+      JSON.stringify({ items: [] }),
+    );
+  });
+
   it("restores the cart from localStorage after remounting", async () => {
     const user = userEvent.setup();
 
@@ -542,7 +662,11 @@ describe("ApiProducts", () => {
     vi.mocked(getProducts).mockResolvedValue(products);
 
     // First mount: load products and add an item.
-    const firstRender = render(<ApiProducts />);
+    const firstRender = render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     await screen.findByRole("heading", {
       name: "Wireless Mouse",
@@ -552,13 +676,20 @@ describe("ApiProducts", () => {
       screen.getByRole("button", { name: "Add Wireless Mouse to cart" }),
     );
 
-    expect(await screen.findByText("$25.00")).toBeTruthy();
+    const firstCartSection = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(await within(firstCartSection).findByText("$25.00")).toBeTruthy();
     expect(screen.getByText("1 item")).toBeTruthy();
 
     // Simulate a fresh component mount while preserving localStorage.
     firstRender.unmount();
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     await screen.findByRole("heading", {
       name: "Wireless Mouse",
@@ -566,7 +697,10 @@ describe("ApiProducts", () => {
 
     // The saved cart should be restored.
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    const restoredCartSection = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(restoredCartSection).getByText("$25.00")).toBeTruthy();
   });
 
   it("falls back to an empty cart when saved JSON is malformed", async () => {
@@ -574,7 +708,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue([]);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     // The component should render without crashing.
     expect(await screen.findByText("Your cart is empty")).toBeTruthy();
@@ -610,7 +748,11 @@ describe("ApiProducts", () => {
       throw new DOMException("Storage unavailable", "SecurityError");
     });
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     await screen.findByRole("heading", {
       name: "Wireless Mouse",
@@ -624,13 +766,20 @@ describe("ApiProducts", () => {
 
     // Cart should still update in memory.
     expect(screen.getByText("1 item")).toBeTruthy();
-    expect(screen.getByText("$25.00")).toBeTruthy();
+    const cartSection = screen
+      .getByRole("heading", { name: "Cart Preview" })
+      .closest("section")!;
+    expect(within(cartSection).getByText("$25.00")).toBeTruthy();
   });
 
   it("displays an empty-catalogue message when the API returns an empty product array", async () => {
     vi.mocked(getProducts).mockResolvedValue([]);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(
       await screen.findByText("No products available right now."),
@@ -671,7 +820,11 @@ describe("ApiProducts", () => {
       });
     });
 
-    const { unmount } = render(<ApiProducts />);
+    const { unmount } = render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     expect(getProducts).toHaveBeenCalledTimes(1);
     expect(capturedSignal).toBeDefined();
@@ -699,7 +852,11 @@ describe("ApiProducts", () => {
 
     vi.mocked(getProducts).mockResolvedValue([product]);
 
-    render(<ApiProducts />);
+    render(
+      <CartProvider>
+        <ApiProducts />
+      </CartProvider>,
+    );
 
     const image = await screen.findByRole("img", {
       name: "Wireless Mouse",
@@ -715,4 +872,88 @@ describe("ApiProducts", () => {
 
     expect(screen.getByText("Image unavailable")).toBeTruthy();
   });
+});
+
+it("filters by search and category, sorts by price, and resets empty filters", async () => {
+  const user = userEvent.setup();
+
+  const products: ApiProduct[] = [
+    {
+      id: 1,
+      title: "Wireless Mouse",
+      price: 25,
+      category: "accessories",
+      thumbnail: "https://example.com/mouse.jpg",
+    },
+    {
+      id: 2,
+      title: "Mechanical Keyboard",
+      price: 80,
+      category: "accessories",
+      thumbnail: "https://example.com/keyboard.jpg",
+    },
+    {
+      id: 3,
+      title: "Cotton T-Shirt",
+      price: 15,
+      category: "apparel",
+      thumbnail: "https://example.com/shirt.jpg",
+    },
+  ];
+
+  vi.mocked(getProducts).mockResolvedValue(products);
+
+  render(
+    <CartProvider>
+      <ApiProducts />
+    </CartProvider>,
+  );
+
+  await screen.findByRole("heading", { name: "Wireless Mouse" });
+
+  // 1. Category filter
+  await user.selectOptions(screen.getByLabelText("Category"), "accessories");
+
+  expect(screen.getByRole("heading", { name: "Wireless Mouse" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Mechanical Keyboard" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Cotton T-Shirt" })).toBeNull();
+
+  // 2. Price sort: High to Low
+  await user.selectOptions(
+    screen.getByLabelText("Sort by price"),
+    "price-desc",
+  );
+
+  const descHeadings = screen
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent)
+    .filter((text) => text !== "Cart Preview");
+  expect(descHeadings).toEqual(["Mechanical Keyboard", "Wireless Mouse"]);
+
+  // 3. Price sort: Low to High
+  await user.selectOptions(screen.getByLabelText("Sort by price"), "price-asc");
+
+  const ascHeadings = screen
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent)
+    .filter((text) => text !== "Cart Preview");
+  expect(ascHeadings).toEqual(["Wireless Mouse", "Mechanical Keyboard"]);
+
+  // 4. Case-insensitive search yielding empty filter state
+  await user.type(screen.getByLabelText("Search products"), "laptop");
+
+  expect(
+    screen.getByText("No products match your search or filter."),
+  ).toBeTruthy();
+
+  // 5. Reset filters restores all products
+  await user.click(screen.getByRole("button", { name: "Reset filters" }));
+
+  expect(screen.getByRole("heading", { name: "Cotton T-Shirt" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Wireless Mouse" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Mechanical Keyboard" }),
+  ).toBeTruthy();
 });

@@ -247,4 +247,17 @@ describe("cartReducer", () => {
 
     expect(nextState).toBe(initialState);
   });
+
+  it("replaces state cleanly on SYNC_CART", () => {
+    const syncedState: CartState = {
+      items: [{ id: "9", name: "Synced Hub", price: 30, quantity: 2 }],
+    };
+
+    const nextState = cartReducer(initialCartState, {
+      type: "SYNC_CART",
+      payload: syncedState,
+    });
+
+    expect(nextState).toEqual(syncedState);
+  });
 });

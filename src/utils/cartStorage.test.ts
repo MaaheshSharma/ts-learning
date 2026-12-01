@@ -76,6 +76,31 @@ describe("cartStorage", () => {
         // Malformed item: non-object / null
         "invalid-entry",
         null,
+
+        // Malformed item: invalid / unsafe thumbnail
+        {
+          id: "invalid-thumb-type",
+          name: "Bad Thumb Type",
+          price: 10,
+          quantity: 1,
+          thumbnail: 12345,
+        },
+        {
+          id: "invalid-thumb-proto",
+          name: "Unsafe Thumb",
+          price: 10,
+          quantity: 1,
+          thumbnail: "javascript:alert(1)",
+        },
+
+        // Valid item with https thumbnail
+        {
+          id: "valid-2",
+          name: "Mouse",
+          price: 25,
+          quantity: 1,
+          thumbnail: "https://example.com/mouse.jpg",
+        },
       ],
     };
 
@@ -89,6 +114,13 @@ describe("cartStorage", () => {
         name: "Mechanical Keyboard",
         price: 80,
         quantity: 2,
+      },
+      {
+        id: "valid-2",
+        name: "Mouse",
+        price: 25,
+        quantity: 1,
+        thumbnail: "https://example.com/mouse.jpg",
       },
     ]);
 

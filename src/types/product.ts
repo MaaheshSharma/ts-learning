@@ -6,6 +6,12 @@ export type ApiProduct = {
   thumbnail: string;
 };
 
+export type ProductDetail = ApiProduct & {
+  description?: string;
+  rating?: number;
+  stock?: number;
+};
+
 export type ProductsResponse = {
   products: ApiProduct[];
   total: number;
